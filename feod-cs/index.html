@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pakistan Import Trade — 3D Globe & Analytics Dashboard</title>
+  <meta name="description"
+    content="An interactive 3D orthographic world globe & Chart.js analytics dashboard visualizing Pakistan's import trade data across global partners, trade categories, and 2010-2025 trend records.">
+
+  <!-- D3.js v7, TopoJSON v3, and Chart.js v4 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <!-- Remix Icons CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+  <!-- Google Fonts: Plus Jakarta Sans, Outfit, Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body data-theme="sapphire">
+
+  <!-- Background Starfield Canvas -->
+  <canvas id="starfield"></canvas>
+
+  <div id="app-wrap">
+
+    <!-- Top Header & Trade Stats HUD -->
+    <header id="top-header">
+      <div id="brand" class="glass-panel">
+        <span class="flag-icon">🇵🇰</span>
+        <div>
+          <h1>Pakistan Import Trade — Globe</h1>
+          <p>Drag to rotate — hover a country for trade stats</p>
+        </div>
+      </div>
+
+      <!-- Search Input Container -->
+      <div id="search-container">
+        <div class="search-input-wrap glass-panel">
+          <i class="ri-search-line search-icon"></i>
+          <input type="text" id="country-search" placeholder="Search country (e.g. China, UAE, USA)..."
+            autocomplete="off">
+        </div>
+        <div id="search-results" class="glass-panel"></div>
+      </div>
+
+      <!-- Stats Summary Badge -->
+      <div id="stats-hud" class="glass-panel">
+        <div class="stat-item">
+          <span class="n" id="stat-countries">-</span>
+          <span class="l">countries with trade data</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- HUD Control Toolbar (Left Side) -->
+    <aside id="hud-toolbar" class="glass-panel">
+      <button class="hud-btn active" id="btn-auto-rotate" aria-label="Toggle Auto-Rotate">
+        <i class="ri-spin-line"></i>
+        <span class="tooltip-text">Toggle Auto-Rotation</span>
+      </button>
+
+      <button class="hud-btn" id="btn-settings" aria-label="Layer Settings & Themes">
+        <i class="ri-stack-line"></i>
+        <span class="tooltip-text">Layers & Filters</span>
+      </button>
+
+      <button class="hud-btn" id="btn-projection" aria-label="Switch Projection Mode">
+        <i class="ri-global-line"></i>
+        <span class="tooltip-text">Switch Projection</span>
+      </button>
+
+      <button class="hud-btn" id="btn-sound" aria-label="Toggle Ambient Audio">
+        <i class="ri-volume-up-line"></i>
+        <span class="tooltip-text">Toggle Audio</span>
+      </button>
+
+      <button class="hud-btn" id="btn-reset" aria-label="Reset Camera View">
+        <i class="ri-focus-3-line"></i>
+        <span class="tooltip-text">Reset View (Center Pakistan)</span>
+      </button>
+
+      <button class="hud-btn" id="btn-snapshot" aria-label="Export Globe PNG Snapshot">
+        <i class="ri-camera-3-line"></i>
+        <span class="tooltip-text">Snapshot Image</span>
+      </button>
+    </aside>
+
+    <!-- Layer & Theme Settings Panel Overlay -->
+    <div id="settings-modal" class="glass-panel">
+      <div class="settings-header">
+        <h3><i class="ri-sliders-line"></i> Layers & Category Filter</h3>
+        <button class="close-btn" id="close-settings"><i class="ri-close-line"></i></button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label">Trade Category Filter</div>
+        <select id="category-filter" class="category-select">
+          <option value="ALL">All Trade Categories</option>
+          <option value="Minerals & Fuels">Minerals & Fuels</option>
+          <option value="Machinery & Electronics">Machinery & Electronics</option>
+          <option value="Agriculture & Food">Agriculture & Food</option>
+          <option value="Textiles">Textiles</option>
+          <option value="Chemicals">Chemicals</option>
+          <option value="Transport Equipment">Transport Equipment</option>
+          <option value="Metals">Metals</option>
+          <option value="Crude Oil">Crude Oil</option>
+          <option value="Special/Reserved">Special/Reserved</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label">Visual Layers</div>
+        <div class="toggle-row">
+          <span>Trade Flow Arcs</span>
+          <label class="switch">
+            <input type="checkbox" id="toggle-trade-arcs" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
+          <span>Atmosphere Glow</span>
+          <label class="switch">
+            <input type="checkbox" id="toggle-atmosphere" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
+          <span>Graticule Grid</span>
+          <label class="switch">
+            <input type="checkbox" id="toggle-graticule" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label">Color Theme</div>
+        <div class="theme-picker">
+          <button class="theme-btn" data-theme-val="sapphire" title="Deep Sapphire"></button>
+          <button class="theme-btn" data-theme-val="cyberpunk" title="Cyberpunk Neon"></button>
+          <button class="theme-btn" data-theme-val="emerald" title="Emerald Earth"></button>
+          <button class="theme-btn" data-theme-val="gold" title="Midnight Gold"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Globe SVG Canvas -->
+    <svg id="globe-svg"></svg>
+
+    <!-- Legend Panel (Bottom Left) -->
+    <div id="legend-panel" class="glass-panel">
+      <div class="title">Import Trade Value (Relative)</div>
+      <div class="gradient-bar"></div>
+      <div class="labels">
+        <span>Low ($1K)</span>
+        <span>High ($150M+)</span>
+      </div>
+    </div>
+
+    <!-- Slide-Out Country Info Drawer (Right Side) -->
+    <aside id="country-drawer" class="glass-panel">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <span id="drawer-flag" class="drawer-flag">🌐</span>
+          <div>
+            <h2 id="drawer-country-name">Select a Country</h2>
+            <p id="drawer-region">Region: --</p>
+          </div>
+        </div>
+        <button class="close-btn" id="close-drawer"><i class="ri-close-line"></i></button>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <span class="label">Import Value</span>
+          <span id="stat-trade-val" class="value">--</span>
+        </div>
+        <div class="stat-card">
+          <span class="label">Trade Records</span>
+          <span id="stat-records" class="value">--</span>
+        </div>
+      </div>
+
+      <div class="info-list">
+        <div class="info-row">
+          <span class="key">Top Trade Category</span>
+          <span id="info-top-cat" class="val">--</span>
+        </div>
+        <div class="info-row">
+          <span class="key">Active Categories</span>
+          <span id="info-num-cat" class="val">--</span>
+        </div>
+      </div>
+
+      <button class="open-dash-btn" id="btn-open-country-dash">
+        <i class="ri-bar-chart-grouped-line"></i> View Detailed Trade Analytics
+      </button>
+
+      <button class="fly-here-btn" id="btn-fly-to">
+        <i class="ri-flight-takeoff-line"></i> Center View On Country
+      </button>
+    </aside>
+
+    <!-- Floating Mouse Tooltip -->
+    <div id="tooltip"></div>
+
+    <!-- Bottom Hint Footer -->
+    <footer id="bottom-hint">
+      <div class="hint-item"><span class="kbd">Drag</span> Rotate globe</div>
+      <div class="hint-item"><span class="kbd">Scroll</span> Zoom in/out</div>
+      <div class="hint-item"><span class="kbd">Click</span> Country trade details</div>
+    </footer>
+
+  </div>
+
+  <!-- Side Toggle Button for Dashboard View -->
+  <button id="side-toggle" onclick="toggleDashboard()">
+    <i class="ri-line-chart-line"></i> Analytics Dashboard View
+  </button>
+
+  <!-- Fullscreen Dashboard View Overlay -->
+  <div id="dashboard-view">
+    <div class="dash-card">
+      <div class="dash-header">
+        <div class="dash-avatar">🇵🇰</div>
+        <div class="dash-title">
+          <div class="exec-badge"><i class="ri-shield-star-line"></i> BOARD EXECUTIVE BRIEFING</div>
+          <h1>Pakistan Import Trade Intelligence</h1>
+        </div>
+        <button class="close-btn" onclick="toggleDashboard()" title="Close Dashboard"><i class="ri-close-circle-line"></i></button>
+      </div>
+
+      <div class="dash-filters">
+        <div class="filter-item">
+          <span class="f-label"><i class="ri-earth-fill"></i> Partner Country:</span>
+          <select id="countrySelect" onchange="onCountrySelectChange()"></select>
+        </div>
+        <div class="filter-item">
+          <span class="f-label"><i class="ri-map-pin-2-fill"></i> Region:</span>
+          <span id="regionDisplay" class="region-badge">-</span>
+        </div>
+        <div class="filter-item">
+          <span class="f-label"><i class="ri-calendar-event-fill"></i> From Year:</span>
+          <select id="fromYearSelect" onchange="onYearRangeChange()"></select>
+        </div>
+        <div class="filter-item">
+          <span class="f-label"><i class="ri-calendar-check-fill"></i> To Year:</span>
+          <select id="toYearSelect" onchange="onYearRangeChange()"></select>
+        </div>
+      </div>
+
+      <div class="dash-row">
+        <div class="kpi-box">
+          <div class="label"><i class="ri-money-dollar-circle-fill" style="color:#38bdf8;"></i> Total Import Value</div>
+          <div class="value" id="kpiValue">-</div>
+          <div class="delta" id="kpiRecords"><i class="ri-pulse-fill"></i> <span>-</span></div>
+        </div>
+        <div class="chart-box">
+          <h3><i class="ri-bar-chart-2-fill" style="color:#38bdf8;"></i> Top Categories by Value</h3>
+          <div class="chart-wrap-dash"><canvas id="dashBarChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <h3><i class="ri-pie-chart-2-fill" style="color:#a855f7;"></i> Category Share Distribution</h3>
+          <div class="chart-wrap-dash"><canvas id="dashDonutChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="trend-box">
+        <h3><i class="ri-line-chart-fill" style="color:#34d399;"></i> Import Value Trend by Year</h3>
+        <div class="chart-wrap-trend"><canvas id="dashTrendChart"></canvas></div>
+      </div>
+
+      <div class="dash-footer">
+        <span><i class="ri-shield-check-line"></i> Pakistan Trade Analytics Platform | Official Executive Summary</span>
+        <span style="font-style:italic;"><i class="ri-database-2-line"></i> Verified Trade Records Dataset</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
